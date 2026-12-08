@@ -8,16 +8,8 @@ docsOnly:
       reason: These rule pages are embedded in the rust-qa binary by include_str and read by the docs tests, so an edit changes the program
 
   # The secret and denylist scans exist to catch a leak in exactly the text a docs-only push
-  # publishes, and this repository is public, so they run on every push.
+  # publishes, and this repository is public, so they run in full on every push and pull request.
+  # An exempt workflow is asked for no scope gate either (actionsqaci.scopedRun).
   exempt:
     - workflow: .github/workflows/public-safety.yml
-      reason: The secret and denylist scans must see every file a documentation push publishes, since a leak is published in exactly that text
-
-exceptions:
-  # public-safety.yml scans every push and pull request in full. A scope gate would skip the scans
-  # for a documentation change, the text a leak is in.
-  - id: actionsqaci.scopedRun
-    path: .github/workflows/public-safety.yml
-    hazard: "The public-safety workflow has no scope gate, so its secret and denylist scans run in full for every pull request"
-    scope: "Only the public-safety workflow, whose scans take about a minute and must see documentation changes too, so it runs more than the standard asks and never less"
-    decision: "Owner: standing rule Q57 (the recommended option unless controversial), as applied to go-qa-ci's public-safety workflow in go-qa-ci pull request 34; carried over to rust-qa-ci and reversible by the owner"
+      reason: The secret and denylist scans must run in full on every change, documentation included, since a leak is published in exactly that text

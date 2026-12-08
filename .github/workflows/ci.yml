@@ -2,9 +2,10 @@ name: CI
 
 # Every run starts with a scope gate (actions-qa scope, the standard of actionsqaci.scopedRun): a
 # change to documentation alone skips the rust, workflows and actions-qa-ci jobs, and the self-gate
-# runs only the stages that judge documentation and the record. Any other change runs everything:
-# `changed` and `full` run the same suite, because what a Rust change affects is not bounded by the
-# files it touches, so a path-limited run (rust-qa run -p) would prove too little. Documentation the
+# runs only the stages that judge documentation and the record. The Rust jobs run the same suite
+# for `changed` and `full`, because what a Rust change affects is not bounded by the files it
+# touches, so a path-limited run (rust-qa run -p) would prove too little. A `changed` run skips
+# actionlint, whose only input is .github/workflows (a change there is always `full`). Documentation the
 # program embeds is declared in .github/actions-qa-ci.yml (docsOnly.inputs), so it is code here.
 # Jobs rust and self-gate run on amd64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm): consumers run
 # rust-qa, and the tools scripts/install-tools.sh installs, on both.
@@ -37,7 +38,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0
+      - uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
         with:
           args: version
       - name: Decide the scope of the change
@@ -149,7 +150,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # actionlint reads only .github/workflows, and any change there is a full run
+      # (judge-change), so a changed-scope run has no new workflow for it to judge.
       - name: Install actionlint (checksum-verified)
+        if: needs.scope.outputs.scope != 'changed'
         env:
           GH_TOKEN: ${{ github.token }}
           ACTIONLINT_VERSION: "1.7.12"
@@ -161,7 +165,9 @@ jobs:
           sha256sum -c --ignore-missing "actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
           echo "${PWD}" >> "${GITHUB_PATH}"
-      - run: actionlint
+      - name: actionlint
+        if: needs.scope.outputs.scope != 'changed'
+        run: actionlint
       - run: shellcheck scripts/*.sh .githooks/* .github/scripts/*.sh
 
   # LongTermSupport/actions-qa-ci over the workflows and .github/actions-qa-ci.yml.
@@ -175,4 +181,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0
+      - uses: LongTermSupport/actions-qa-ci@1ad60094b77f0543260fc5ae1360a25b7c7b3e15 # v0.5.0
