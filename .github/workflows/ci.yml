@@ -3,7 +3,8 @@ name: CI
 # Every run starts with a scope gate (actions-qa scope, the standard of actionsqaci.scopedRun): a
 # change to documentation alone skips the rust, workflows and actions-qa-ci jobs, and the self-gate
 # runs only the stages that judge documentation and the record. Any other change runs everything:
-# rust-qa has no changed-files mode, so `changed` and `full` run the same suite. Documentation the
+# `changed` and `full` run the same suite, because what a Rust change affects is not bounded by the
+# files it touches, so a path-limited run (rust-qa run -p) would prove too little. Documentation the
 # program embeds is declared in .github/actions-qa-ci.yml (docsOnly.inputs), so it is code here.
 # Jobs rust and self-gate run on amd64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm): consumers run
 # rust-qa, and the tools scripts/install-tools.sh installs, on both.

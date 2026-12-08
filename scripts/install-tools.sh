@@ -60,11 +60,10 @@ ensure_binstall() {
     # The bootstrap binary is the release's static Linux build for this machine's architecture.
     local arch
     arch="$(uname -m)"
-    case "${arch}" in
-        x86_64 | aarch64) ;;
-        arm64) arch=aarch64 ;;
-        *) echo "install-tools: no cargo-binstall bootstrap build is chosen for ${arch}" >&2; exit 2 ;;
-    esac
+    if [[ "$(uname -s)" != Linux || ( "${arch}" != x86_64 && "${arch}" != aarch64 ) ]]; then
+        echo "install-tools: the cargo-binstall bootstrap supports x86_64 and aarch64 Linux, not $(uname -s) ${arch}" >&2
+        exit 2
+    fi
     local url="https://github.com/cargo-bins/cargo-binstall/releases/download/v${version}/cargo-binstall-${arch}-unknown-linux-musl.tgz"
     curl --proto '=https' --tlsv1.2 -sSfL -o "${work}/binstall.tgz" "${url}"
     tar -xzf "${work}/binstall.tgz" -C "${work}"

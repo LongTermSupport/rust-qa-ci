@@ -70,12 +70,10 @@ jobs:
   denylist:
     name: Denylist scan (tree and history)
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ matrix.runner }}
+    # amd64 only: the scan is shell and git with no architecture-specific binary, so an arm64 leg
+    # would repeat it exactly. The secret scan carries this workflow's arm64 coverage.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
