@@ -35,8 +35,13 @@ jobs:
   secrets:
     name: Secret scan (gitleaks)
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    # Both architectures: the scan runs a downloaded gitleaks binary, which differs by architecture.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,12 +51,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          case "${RUNNER_ARCH}" in
+            X64) arch=x64 ;;
+            ARM64) arch=arm64 ;;
+            *) echo "::error::no gitleaks build is chosen for runner architecture ${RUNNER_ARCH}"; exit 1 ;;
+          esac
           mkdir -p "${RUNNER_TEMP}/gitleaks"
           cd "${RUNNER_TEMP}/gitleaks"
           gh release download "v${GITLEAKS_VERSION}" -R gitleaks/gitleaks \
-            -p "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -p "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+            -p "gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz" -p "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           sha256sum -c --ignore-missing "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          tar xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          tar xzf "gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz" gitleaks
           echo "${PWD}" >> "${GITHUB_PATH}"
       - run: scripts/secret-scan.sh --history
       - run: scripts/secret-scan.sh --tree
@@ -59,6 +70,8 @@ jobs:
   denylist:
     name: Denylist scan (tree and history)
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # amd64 only: the scan is shell and git with no architecture-specific binary, so an arm64 leg
+    # would repeat it exactly. The secret scan carries this workflow's arm64 coverage.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
