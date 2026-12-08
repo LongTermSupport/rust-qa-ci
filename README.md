@@ -353,6 +353,8 @@ git clone --depth 1 --branch v0.4.2 https://github.com/LongTermSupport/rust-qa-c
 /tmp/rust-qa-ci/scripts/install-tools.sh            # versions from tools.lock
 ```
 
+`install-tools.sh` runs on Linux, x86_64 or aarch64; CI builds, tests and self-gates on both.
+
 Bundled type-aware rules load from the same tag:
 
 ```toml

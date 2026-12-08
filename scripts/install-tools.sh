@@ -57,7 +57,15 @@ ensure_binstall() {
     local work
     work="$(mktemp -d)"
     trap 'rm -rf "${work}"' RETURN
-    local url="https://github.com/cargo-bins/cargo-binstall/releases/download/v${version}/cargo-binstall-x86_64-unknown-linux-musl.tgz"
+    # The bootstrap binary is the release's static Linux build for this machine's architecture.
+    local arch
+    arch="$(uname -m)"
+    case "${arch}" in
+        x86_64 | aarch64) ;;
+        arm64) arch=aarch64 ;;
+        *) echo "install-tools: no cargo-binstall bootstrap build is chosen for ${arch}" >&2; exit 2 ;;
+    esac
+    local url="https://github.com/cargo-bins/cargo-binstall/releases/download/v${version}/cargo-binstall-${arch}-unknown-linux-musl.tgz"
     curl --proto '=https' --tlsv1.2 -sSfL -o "${work}/binstall.tgz" "${url}"
     tar -xzf "${work}/binstall.tgz" -C "${work}"
     # Same strategy as [prebuilt]: never QuickInstall, and a source fallback (taken when the

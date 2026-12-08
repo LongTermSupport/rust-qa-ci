@@ -1,5 +1,12 @@
 name: CI
 
+# Every run starts with a scope gate (actions-qa scope, the standard of actionsqaci.scopedRun): a
+# change to documentation alone skips the rust, workflows and actions-qa-ci jobs, and the self-gate
+# runs only the stages that judge documentation and the record. Any other change runs everything:
+# rust-qa has no changed-files mode, so `changed` and `full` run the same suite. Documentation the
+# program embeds is declared in .github/actions-qa-ci.yml (docsOnly.inputs), so it is code here.
+# Jobs rust and self-gate run on amd64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm): consumers run
+# rust-qa, and the tools scripts/install-tools.sh installs, on both.
 on:
   push:
     branches: [main]
@@ -17,11 +24,67 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  scope:
+    name: Scope of the change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      scope: ${{ steps.gate.outputs.scope }}
+      base: ${{ steps.gate.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0
+        with:
+          args: version
+      - name: Decide the scope of the change
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # A pull request is measured from its base, a push to the default branch from the push
+          # before it, and a push to any other branch from its merge base with the default branch,
+          # so a documentation commit cannot carry a red code commit through. No base to compare
+          # with: no files, which scope reads as unknown-change and runs in full.
+          base="$PR_BASE"
+          if [ "$EVENT" = push ]; then
+            if [ "$REF" = "refs/heads/$DEFAULT" ]; then
+              base="$BEFORE"
+            else
+              base="$(git merge-base "origin/$DEFAULT" "$GITHUB_SHA" 2>/dev/null || true)"
+            fi
+          fi
+          changed=""
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only --no-renames "$base" "$GITHUB_SHA")"
+          fi
+          printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$changed" |
+            actions-qa scope --event "$EVENT" --ref "$REF" --head-ref "$HEAD_REF" --title "$TITLE" >> "$GITHUB_OUTPUT"
+
   # The toolchain comes from rust-toolchain.toml; rustup on the runner installs it on first use.
   rust:
+    # The name does not use the matrix: GitHub appends the runner to each entry's check, and a
+    # docs-only skip still reports one check under this name.
     name: Format, Clippy, tests
-    runs-on: ubuntu-24.04
+    needs: scope
+    # A failed gate leaves the scope empty, which is not docs, so the job runs.
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,14 +100,24 @@ jobs:
   # dylint library, on this repository's source (docs/CONFORMANCE.md, 8.2).
   self-gate:
     name: Self-gate (rust-qa run)
-    runs-on: ubuntu-24.04
+    needs: scope
+    # It runs for every scope and chooses its own work from it, so documentation still meets the
+    # record and documentation stages. A failed gate leaves the scope empty: the full run.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The record ratchet compares with the merge base on origin/main.
           fetch-depth: 0
           persist-credentials: false
+      # Installed for every scope: the docs stage lists the dylint library's lints, which needs
+      # cargo-dylint and the library's toolchain.
       - name: Install the lint library's nightly toolchain
         run: rustup toolchain install
         working-directory: lints/rqaci_lints
@@ -54,10 +127,21 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: scripts/install-tools.sh
       - run: cargo install --locked --path crates/rust-qa
-      - run: rust-qa run --ci
+      - name: rust-qa run --ci
+        env:
+          SCOPE: ${{ needs.scope.outputs.scope }}
+        run: |
+          set -euo pipefail
+          if [ "$SCOPE" = docs ]; then
+            rust-qa run --ci -t record -t suppression -t summary -t docs
+          else
+            rust-qa run --ci
+          fi
 
   workflows:
     name: Workflow and script lint
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -78,3 +162,16 @@ jobs:
           echo "${PWD}" >> "${GITHUB_PATH}"
       - run: actionlint
       - run: shellcheck scripts/*.sh .githooks/* .github/scripts/*.sh
+
+  # LongTermSupport/actions-qa-ci over the workflows and .github/actions-qa-ci.yml.
+  actions-qa-ci:
+    name: actions-qa-ci
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.scope != 'docs' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: LongTermSupport/actions-qa-ci@a300cf22b89fb2cb6ec7e34a936df80c89c3d6b5 # v0.4.0
