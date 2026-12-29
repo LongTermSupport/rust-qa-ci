@@ -1,2 +1,32 @@
 /target
 /mutants.out*
+
+# Environment files, secrets, keys and certificates
+.env
+.env.*
+*.secret
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+
+# Local Claude Code settings
+.claude/settings.local.json
+.claude/settings.json.bak-*
+
+# Build output and editor files
+*.profraw
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+
+# Claude Code Hooks Daemon
+.claude/hooks-daemon/
+
+# ClaudeMdInjector backup (session artifact, never commit)
+.CLAUDE.md.pre-inject
