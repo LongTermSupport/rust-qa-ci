@@ -1,3 +1,5 @@
+<img src="assets/favicon/qa-favicon.png" alt="" width="96">
+
 # rust-qa-ci
 
 One QA entry point for Rust workspaces, built for the Defence Before Fix method
